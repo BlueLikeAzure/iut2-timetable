@@ -1,0 +1,31 @@
+# Une collecte par groupe de [groups] : ADE -> vérifications -> snapshot. Lancée par timetable-collect.timer.
+# Lancer à la main pour tester : sudo systemctl start timetable-collect.service
+# Voir les logs :                journalctl -u timetable-collect.service
+# Installation : voir DEPLOY.md.
+
+[Unit]
+Description=Collecte de l'emploi du temps ADE
+# Attendre que le réseau soit vraiment prêt (rattrapage au démarrage du serveur).
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Même compte que le site : les snapshots sont lisibles par leur seul propriétaire.
+User=edt
+Group=edt
+WorkingDirectory=/srv/edt
+ExecStart=/srv/edt/.venv/bin/python src/collect.py
+# Heure de Paris dans collect.log (les données, elles, restent en UTC).
+Environment=TZ=Europe/Paris
+# Une requête par groupe, 3 s de pause entre deux : de la marge pour une vingtaine de groupes.
+TimeoutStartSec=900
+
+# Durcissement : le script ne peut écrire que dans data/, ne voit pas /home
+# et ne peut pas gagner de droits.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/edt/data
+PrivateTmp=true
+PrivateDevices=true

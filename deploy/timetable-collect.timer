@@ -1,0 +1,25 @@
+# Quand lancer la collecte. Les heures sont celles de Paris, quelle que soit
+# l'horloge du serveur (souvent réglée sur UTC).
+#
+# Jamais pile à l'heure : beaucoup de scripts interrogent les serveurs à :00.
+# 16 passages par semaine, une requête par groupe de [groups] à chaque passage.
+#
+# Pour changer les horaires : modifier les lignes OnCalendar, puis
+#   sudo systemctl daemon-reload && sudo systemctl restart timetable-collect.timer
+# Pour voir la prochaine exécution :
+#   systemctl list-timers timetable-collect.timer
+
+[Unit]
+Description=Collecte ADE : 3 fois par jour en semaine, le samedi matin
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 06:47:00 Europe/Paris
+OnCalendar=Mon..Fri *-*-* 11:53:00 Europe/Paris
+OnCalendar=Mon..Fri *-*-* 17:41:00 Europe/Paris
+# Les emplois du temps sont figés le vendredi pour la semaine suivante.
+OnCalendar=Sat *-*-* 09:13:00 Europe/Paris
+# Si le serveur était éteint à une heure prévue : une seule collecte de rattrapage au démarrage.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

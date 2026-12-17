@@ -1,0 +1,18 @@
+# Code ADE -> intitulé affiché (name) et nom court (short).
+#
+# Pour BUT2 / BUT3 : ajouter une ligne par nouveau code, sans toucher au Python.
+# Les guillemets autour du code sont obligatoires (le point a un sens en TOML).
+# Un code absent de la table garde l'intitulé lu dans la DESCRIPTION ADE.
+
+"R1.01" = { name = "Initiation au développement", short = "Dev" }
+"R1.02" = { name = "Développement d'interfaces web", short = "Web" }
+"R1.03" = { name = "Introduction à l'architecture des ordinateurs", short = "Ordi" }
+"R1.04" = { name = "Introduction aux systèmes d'exploitation", short = "OS" }
+"R1.05" = { name = "Introduction aux bases de données et SQL", short = "SQL" }
+"R1.06" = { name = "Mathématiques discrètes", short = "Math" }
+"R1.07" = { name = "Outils mathématiques fondamentaux", short = "Math-F" }
+"R1.08" = { name = "Introduction à la gestion des organisations", short = "Gest" }
+"R1.09" = { name = "Économie durable et numérique", short = "Eco" }
+"R1.10" = { name = "Anglais", short = "Ang" }
+"R1.11" = { name = "Bases de la communication", short = "Com" }
+"R1.12" = { name = "Projet professionnel et personnel", short = "PPP" }

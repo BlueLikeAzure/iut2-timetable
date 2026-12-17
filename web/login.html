@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Connexion · Emploi du temps</title>
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="icon" href="/static/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="EDT">
+  <meta name="theme-color" content="#f3f4f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="login-page">
+  <main class="login-box">
+    <img src="/static/icons/icon-192.png" alt="" width="72" height="72">
+    <h1>Emploi du temps</h1>
+    <form method="post" action="/login">
+      <!-- Champ caché : permet au trousseau iCloud d'enregistrer le code comme un mot de passe -->
+      <input class="visually-hidden" type="text" name="username" value="edt" autocomplete="username"
+             tabindex="-1" aria-hidden="true">
+      <label for="code">Code d'accès</label>
+      <!-- Pré-rempli par un lien d'invitation (/login?code=…) -->
+      <input id="code" name="code" type="password" value="<!--CODE-->" autocomplete="current-password"
+             autocapitalize="characters" spellcheck="false" required autofocus>
+      <p class="login-hint">Le site est sur invitation : le code t'est donné par la personne qui l'héberge.</p>
+      <p class="login-error" role="alert"><!--MESSAGE--></p>
+      <button type="submit">Se connecter</button>
+    </form>
+  </main>
+</body>
+</html>

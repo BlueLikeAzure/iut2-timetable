@@ -1,0 +1,44 @@
+# Configuration template. Copy it to config.toml (same folder) and fill it in.
+# config.toml is not tracked by git.
+
+[ade]
+base_url = "https://ade-uga-ro-vs.grenet.fr/jsp/custom/modules/plannings/anonymous_cal.jsp"
+project_id = 1      # ADE project id (changes every academic year)
+
+[groups]
+# Groups offered on the site: displayed name = ADE resource id.
+# Only these groups are collected; a visitor cannot request any other.
+# To find the ids: export the groups' calendar from ADE (iCalendar) and run
+#   uv run python src/identify_groups.py "<export link>"
+# The ids change every academic year.
+INFO1D2 = 12345
+# INFO1D1 = 12346
+
+[fetch]
+days_ahead = 120    # the window runs from Monday of the current week to today + N days
+timeout = 15        # seconds
+pause = 3           # seconds between two groups, to go easy on ADE
+
+[storage]
+data_dir = "data"   # relative to the project root: access codes, logs, one folder per group
+
+[guard]
+# An export holding fewer than min_ratio times the courses of the previous snapshot
+# (over the period both cover) is considered suspicious and is not saved.
+min_ratio = 0.5
+
+[diff]
+# Above this many courses appearing or disappearing at once (new semester, ADE
+# renewing all its ids), a single event is logged instead of a list.
+mass_threshold = 25
+
+[web]
+# Required. Generate it with: uv run python src/auth.py secret
+session_secret = "<random secret>"   # changing it signs out every device
+# Optional: the site's address, so that "auth.py add" prints an invitation link.
+# public_url = "https://timetable.example.com"
+# The following are optional: the values shown are the defaults.
+session_days = 180         # session cookie lifetime
+stale_after_hours = 50     # beyond this, the site warns that the data is stale
+                           # (Saturday 09:13 to Monday 06:47 is already 45 h without a collection)
+recent_changes_days = 7    # how long change badges ("room changed", "new"...) stay on cards

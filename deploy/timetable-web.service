@@ -1,0 +1,35 @@
+# Le site : uvicorn sur 127.0.0.1:8090, derrière Caddy qui s'occupe du HTTPS.
+# Jamais sur 0.0.0.0 : seul Caddy, sur la même machine, doit pouvoir le joindre.
+# Relancer :      sudo systemctl restart timetable-web.service
+# Voir les logs : journalctl -u timetable-web.service -f
+# Installation : voir DEPLOY.md.
+
+[Unit]
+Description=Emploi du temps : site web
+After=network.target
+
+[Service]
+Type=simple
+User=edt
+Group=edt
+WorkingDirectory=/srv/edt
+# --factory : uvicorn appelle create_app(), qui lit src/config.toml.
+# --proxy-headers : l'adresse du visiteur est lue dans l'en-tête X-Forwarded-For
+# posé par Caddy. Sans ça, tout le monde aurait l'adresse 127.0.0.1 et la limite
+# de tentatives de connexion par adresse IP ne servirait à rien. L'en-tête n'est
+# cru que s'il vient de 127.0.0.1, c'est-à-dire de Caddy.
+ExecStart=/srv/edt/.venv/bin/uvicorn --app-dir src --factory web:create_app --host 127.0.0.1 --port 8090 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Environment=TZ=Europe/Paris
+Restart=on-failure
+RestartSec=5
+
+# Durcissement : le site ne fait que lire. Tout le système est en lecture seule,
+# /home est invisible et le service ne peut pas gagner de droits.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target

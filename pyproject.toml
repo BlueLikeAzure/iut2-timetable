@@ -1,0 +1,20 @@
+[project]
+name = "iut2-timetable"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.164.0",
+    "icalendar>=7.3.0",
+    "uvicorn>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+# Les modules vivent dans src/ et s'importent directement (from parser import ...).
+pythonpath = ["src"]
+testpaths = ["tests"]

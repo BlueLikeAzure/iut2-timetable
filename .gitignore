@@ -1,0 +1,17 @@
+# Python
+.venv/
+.python/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local configuration: ADE ids and the session secret.
+# The tracked template is src/config.example.toml.
+src/config.toml
+
+# Collected data: access codes, snapshots (with teacher names), change logs, logs.
+data/
+*.log
+
+# Local exploration output, copied from real ADE exports (teacher names included).
+inventaire.*
