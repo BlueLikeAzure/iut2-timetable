@@ -37,16 +37,20 @@ def configured_groups(config: dict) -> dict[str, int]:
     return dict(sorted(groups.items()))
 
 
-def window(days_ahead: int, today: date | None = None):
-    """Fenêtre de récupération : du lundi de la semaine en cours à today + days_ahead.
+# The academic year starts in September; August 1st leaves a margin and needs no yearly setting.
+ACADEMIC_YEAR_START_MONTH = 8
 
-    Commencer au lundi évite que les cours d'hier disparaissent de l'export
-    chaque matin (ils seraient vus comme supprimés par la comparaison).
+
+def window(days_ahead: int, today: date | None = None):
+    """Fetch window: from the start of the academic year to today + days_ahead.
+
+    The latest snapshot then holds every past course of the year, which is what the
+    site serves for past weeks. Past days never leave the window, so yesterday's
+    courses are not mistaken for removed ones.
     """
     today = today or date.today()
-    start = today - timedelta(days=today.weekday())
-    end = today + timedelta(days=days_ahead)
-    return start, end
+    year = today.year if today.month >= ACADEMIC_YEAR_START_MONTH else today.year - 1
+    return date(year, ACADEMIC_YEAR_START_MONTH, 1), today + timedelta(days=days_ahead)
 
 
 def build_url(config: dict, resource: int, start: date, end: date) -> str:

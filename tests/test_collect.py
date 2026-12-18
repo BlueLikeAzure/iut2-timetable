@@ -6,13 +6,14 @@ avec sa vérification « BEGIN:VCALENDAR ».
 
 import io
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.error import URLError
 
 import icalendar
 import pytest
 
 import fetch
+from fetch import window
 from collect import FAILED, OK, SUSPICIOUS, collect, collect_all, suspicious_reason
 from conftest import EXPORT_0914, EXPORT_0918
 from storage import Snapshot, group_dir, load_changes, load_latest_snapshot, snapshot_paths
@@ -107,6 +108,26 @@ def test_sliding_window_is_not_suspicious(courses_0918):
     remaining = [c for c in courses_0918 if c.date_start.date() >= date(2026, 12, 14)]
     assert 0 < len(remaining) < len(courses_0918) / 2
     assert suspicious_reason(remaining, date(2026, 12, 14), date(2027, 4, 13), previous, 0.5) is None
+
+
+@pytest.mark.parametrize("today, start", [
+    (date(2026, 12, 17), date(2026, 8, 1)),
+    (date(2027, 3, 2), date(2026, 8, 1)),    # second semester: same academic year
+    (date(2027, 7, 31), date(2026, 8, 1)),
+    (date(2027, 8, 1), date(2027, 8, 1)),    # a new academic year starts
+])
+def test_window_starts_at_the_academic_year(today, start):
+    assert window(120, today=today) == (start, today + timedelta(days=120))
+
+
+def test_past_courses_cleaned_up_by_ade_are_not_suspicious(courses_0918):
+    # If ADE drops the courses already given, only the days from today on are compared.
+    previous = Snapshot(path=None, fetched_at=NOW, window_start=date(2026, 8, 1),
+                        window_end=date(2027, 1, 16), courses=courses_0918)
+    today = date(2026, 11, 2)
+    upcoming = [c for c in courses_0918 if c.date_start.date() >= today]
+    assert 0 < len(upcoming) < len(courses_0918) / 2
+    assert suspicious_reason(upcoming, today, date(2027, 3, 2), previous, 0.5) is None
 
 
 def test_changes_are_logged_after_each_snapshot(tmp_path, monkeypatch):

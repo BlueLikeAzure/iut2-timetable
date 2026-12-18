@@ -15,7 +15,7 @@ import json
 import os
 import tempfile
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from parser import Course
@@ -124,6 +124,28 @@ def snapshot_paths(folder="snapshots"):
     Le motif exclut les temporaires « .tmp-*.json » d'une écriture en cours.
     """
     return sorted(Path(folder).glob(FILENAME_GLOB))
+
+
+def snapshot_time(path):
+    """When a snapshot was taken, from its file name (UTC)."""
+    return datetime.strptime(Path(path).stem, FILENAME_FORMAT).replace(tzinfo=timezone.utc)
+
+
+# The latest snapshot is the one served; the one before it is kept as a fallback.
+KEEP_LATEST = 2
+
+
+def prune_snapshots(folder, keep_days, now):
+    """Delete snapshots older than keep_days and return how many were deleted.
+
+    The latest snapshot already holds the whole academic year: older ones are only a
+    safety net, in case ADE ever loses past courses.
+    """
+    cutoff = now - timedelta(days=keep_days)
+    old = [path for path in snapshot_paths(folder)[:-KEEP_LATEST] if snapshot_time(path) < cutoff]
+    for path in old:
+        path.unlink()
+    return len(old)
 
 
 def load_latest_snapshot(folder="snapshots"):

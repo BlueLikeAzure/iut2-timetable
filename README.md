@@ -14,6 +14,8 @@ a day and serves a small web app that puts the useful information first.
   impossible to miss.
 - **Change detection.** A room assigned or moved, a course added or cancelled, a time
   change: each one is detected and listed.
+- **History.** Past weeks of the academic year stay viewable, with the rooms and
+  teachers they actually had.
 - **Several groups.** Each device picks its own group (INFO1A1, INFO1D2...).
 - **Invite-only.** One personal access code per person, created and revoked by the host,
   so the site stays limited to the people you invite.
@@ -33,10 +35,13 @@ flowchart LR
 
 1. A systemd timer runs `src/collect.py` three times each weekday and on Saturday morning.
 2. For each group listed in `[groups]` in the configuration, the collector downloads the
-   anonymous iCal export from ADE and parses it. It rejects suspicious exports (empty,
+   anonymous iCal export from ADE, from the start of the academic year to four months
+   ahead, and parses it. It rejects suspicious exports (empty,
    or far fewer courses than last time), so a bad response never replaces good data.
 3. Each accepted export becomes a dated JSON snapshot in `data/groups/<GROUP>/`. It is
-   compared with the previous snapshot, and the differences go to that group's change log.
+   compared with the previous snapshot on upcoming courses, and the differences go to
+   that group's change log. Snapshots older than 30 days are deleted: the latest one
+   already holds the whole year.
 4. `src/web.py` serves the web app and the JSON API from those files only. Only
    configured groups can be requested.
 
@@ -82,7 +87,7 @@ into `[groups]`. See [Adding a group](DEPLOY.md#adding-a-group).
 | `src/web.py` | The web server: login, pages, API |
 | `src/identify_groups.py` | Finds which group is behind each ADE resource id |
 | `web/` | The web app |
-| `deploy/` | systemd units and the update script |
+| `deploy/` | systemd units and the update scripts (production and test instance) |
 | `tests/` | The test suite, with ADE exports in `src/icalender/` |
 
 ## Documentation

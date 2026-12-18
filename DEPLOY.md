@@ -183,6 +183,8 @@ For other years, the site shows the full ADE title until the table is extended.
 
 ## Updating
 
+Try the change on the [test instance](#test-instance) first, then:
+
 ```sh
 ssh <server> /srv/edt/deploy/update.sh
 ```
@@ -194,6 +196,60 @@ If a file in `deploy/` changed, copy it again by hand (step 4), then run
 `sudo systemctl daemon-reload` and restart the service. This is deliberately left out
 of the script: a `git pull` must never be able to change what `root` runs, or under
 which account.
+
+## Test instance
+
+A second copy of the app, to try a branch on a phone before it reaches the people
+using the site. It has its own account (`edt-test`), folder (`/srv/edt-test`), access
+codes and address, and no timer. Each deployment copies the production data into it,
+so it shows the same timetables without querying ADE.
+
+### Setup (once)
+
+```sh
+sudo useradd --system --user-group --home-dir /srv/edt-test --no-create-home --shell /usr/sbin/nologin edt-test
+sudo install -d -o "$USER" -g edt-test -m 750 /srv/edt-test
+git clone <repository> /srv/edt-test
+cd /srv/edt-test
+sudo install -d -o edt-test -g edt-test -m 750 data
+cp /srv/edt/src/config.toml src/config.toml   # same ADE ids and groups
+/srv/edt/.venv/bin/python /srv/edt/src/auth.py secret
+nano src/config.toml                          # paste the new session_secret, set public_url
+sudo chgrp edt-test src/config.toml && chmod 640 src/config.toml
+sudo install -m 644 deploy/timetable-web-test.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable timetable-web-test.service
+/srv/edt/deploy/update-test.sh main
+sudo -u edt-test .venv/bin/python src/auth.py add "me"
+```
+
+Then add a site for it to the reverse proxy, forwarding to `127.0.0.1:8091`:
+
+```
+test.timetable.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8091
+}
+```
+
+### Testing a branch
+
+```sh
+git push origin my-branch
+ssh <server> /srv/edt/deploy/update-test.sh my-branch
+```
+
+The script checks the branch out on the test instance, installs its dependencies, copies
+the production data (`data/groups/`, not the access codes) and restarts the test site.
+It runs from the production checkout, so a branch cannot change it.
+
+When a branch changes the collector, run a collection on the test instance, for a single
+group to keep ADE requests down:
+
+```sh
+cd /srv/edt-test && sudo -u edt-test .venv/bin/python src/collect.py --group INFO1D2
+```
+
+Once the branch works, merge it into `main` and [update](#updating) production.
 
 ## Changing the domain
 
@@ -233,5 +289,8 @@ data/
   groups/<GROUP>/last_run.json
 ```
 
-A snapshot is about 80 KB and there are 16 per week: under 70 MB per year **and per
-group**. Nothing is deleted automatically.
+A snapshot holds the whole academic year (about 180 KB by the second semester), and
+there are 16 per week. After each successful collection, snapshots older than
+`[storage] keep_days` (30 by default) are deleted, always keeping the two latest: about
+15 MB per group. The latest snapshot is enough for the site, past weeks included; the
+older ones are a safety net in case ADE ever loses past courses.

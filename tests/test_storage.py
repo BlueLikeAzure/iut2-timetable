@@ -4,7 +4,7 @@ from datetime import date, datetime, timezone
 import pytest
 
 from storage import (course_to_dict, dict_to_course, load_latest_snapshot, load_previous_snapshot,
-                     save_snapshot, snapshot_paths, write_json_atomic)
+                     prune_snapshots, save_snapshot, snapshot_paths, write_json_atomic)
 
 START, END = date(2026, 9, 14), date(2027, 1, 16)
 
@@ -59,3 +59,18 @@ def test_temp_files_are_not_snapshots(tmp_path, courses_0918):
     save_snapshot(courses_0918, START, END, tmp_path)
     (tmp_path / ".tmp-abc123.json").write_text("{")
     assert len(snapshot_paths(tmp_path)) == 1
+
+
+def test_prune_keeps_recent_snapshots_and_the_last_two(tmp_path, courses_0918):
+    taken = [datetime(2026, 10, 1, 5, 47, tzinfo=timezone.utc), datetime(2026, 11, 2, 5, 47, tzinfo=timezone.utc),
+             datetime(2026, 11, 20, 5, 47, tzinfo=timezone.utc), datetime(2026, 12, 1, 5, 47, tzinfo=timezone.utc)]
+    for fetched_at in taken:
+        save_snapshot(courses_0918, START, END, tmp_path, fetched_at=fetched_at)
+
+    # 30 days before 2026-12-10: only the 2026-11-20 and 2026-12-01 snapshots are recent enough.
+    assert prune_snapshots(tmp_path, 30, datetime(2026, 12, 10, tzinfo=timezone.utc)) == 2
+    assert [p.name for p in snapshot_paths(tmp_path)] == ["2026-11-20_0547.json", "2026-12-01_0547.json"]
+
+    # Long after the last collection: the two latest stay, whatever their age.
+    assert prune_snapshots(tmp_path, 30, datetime(2027, 6, 1, tzinfo=timezone.utc)) == 0
+    assert len(snapshot_paths(tmp_path)) == 2

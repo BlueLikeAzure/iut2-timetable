@@ -12,6 +12,8 @@ export function h(tag, props, ...children) {
     if (value == null || value === false) continue;
     if (key.startsWith("on")) element.addEventListener(key.slice(2), value);
     else if (key === "class") element.className = value;
+    // Set through the CSSOM: the Content-Security-Policy blocks style attributes.
+    else if (key === "style") for (const [property, css] of Object.entries(value)) element.style.setProperty(property, String(css));
     else element.setAttribute(key, value === true ? "" : value);
   }
   for (const child of children.flat(Infinity)) {
@@ -63,8 +65,7 @@ function Details(course) {
     ["Horaire", `${f.dayTitle(f.dayOfCourse(course))}, ${f.time(course.start)} – ${f.time(course.end)}`],
     ["ADE", course.summary],
   ];
-  // Un clic dans les détails ne replie pas la carte : on peut sélectionner le texte.
-  return h("div", { class: "details", onclick: (event) => event.stopPropagation() },
+  return h("div", { class: "details" },
     h("dl", {}, rows.map(([term, value]) => [
       h("dt", {}, term),
       h("dd", {}, Array.isArray(value) ? value.map((line) => h("div", {}, line)) : value),
@@ -72,14 +73,14 @@ function Details(course) {
     course.has_issues ? h("p", { class: "issue-note" }, "Informations incomplètes dans ADE : vérifier sur l'application de l'UGA.") : null);
 }
 
-export function Card(course, { expanded, onToggle }) {
-  const toggleOnKey = (event) => {
-    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onToggle(); }
+export function Card(course, onOpen) {
+  const openOnKey = (event) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(course); }
   };
   return h("article", {
     class: classes("card", f.subjectClass(course), course.is_exam && "exam", course.is_optional && "optional"),
-    role: "button", tabindex: "0", "aria-expanded": String(expanded),
-    onclick: onToggle, onkeydown: toggleOnKey,
+    role: "button", tabindex: "0", "aria-haspopup": "dialog",
+    onclick: () => onOpen(course), onkeydown: openOnKey,
   },
     h("div", { class: "card-top" },
       h("span", { class: "headline" }, f.headline(course)),
@@ -87,8 +88,29 @@ export function Card(course, { expanded, onToggle }) {
       h("span", { class: "time" }, f.time(course.start), h("span", { class: "end" }, ` – ${f.time(course.end)}`))),
     h("div", { class: "card-name" }, f.truncate(course.label)),
     Room(course, "card-room"),
-    Badges(course),
-    expanded ? Details(course) : null);
+    Badges(course));
+}
+
+// A course's details, in front of the page. The caller appends it to the body and calls
+// showModal(); closing removes it. The dialog itself takes the focus (autofocus), so no
+// focus ring lands on the close button when it opens.
+export function CourseDialog(course) {
+  const closeOnBackdrop = (event) => { if (event.target === event.currentTarget) event.currentTarget.close(); };
+  return h("dialog", {
+    class: classes("course-dialog", f.subjectClass(course), course.is_exam && "exam"),
+    "aria-label": course.label, autofocus: true,
+    onclick: closeOnBackdrop, onclose: (event) => event.currentTarget.remove(),
+  },
+    h("div", { class: "dialog-head" },
+      h("button", { type: "button", class: "dialog-close", "aria-label": "Fermer",
+        onclick: (event) => event.currentTarget.closest("dialog").close() }, "×"),
+      h("div", { class: "card-top" },
+        h("span", { class: "headline" }, f.headline(course)),
+        h("span", { class: "time" }, `${f.time(course.start)} – ${f.time(course.end)}`)),
+      h("div", { class: "card-name" }, course.label),
+      Room(course, "card-room"),
+      Badges(course)),
+    Details(course));
 }
 
 // Une fois la moitié du cours en cours passée, le suivant devient l'information
@@ -139,9 +161,8 @@ function Pager({ title, subtitle, onPrev, onNext, todayHref }) {
     h("button", { type: "button", "data-nav": "next", "aria-label": "Suivant", onclick: onNext }, "›"));
 }
 
-function Cards(courses, { expanded, onToggle }) {
-  return h("div", { class: "cards" },
-    courses.map((course) => Card(course, { expanded: expanded.has(course.uid), onToggle: () => onToggle(course.uid) })));
+function Cards(courses, onOpen) {
+  return h("div", { class: "cards" }, courses.map((course) => Card(course, onOpen)));
 }
 
 function emptyText(day, window) {
@@ -149,35 +170,106 @@ function emptyText(day, window) {
   return outside ? "En dehors de la période récupérée." : "Pas de cours.";
 }
 
-export function DayView({ day, courses, window, expanded, onToggle, onPrev, onNext }) {
+export function DayView({ day, courses, window, onOpen, onPrev, onNext }) {
   const isToday = day === f.today();
   return h("section", { class: "day" },
     Pager({ title: f.dayTitle(day), subtitle: isToday ? "Aujourd'hui" : null, onPrev, onNext, todayHref: "#/jour" }),
-    courses.length ? Cards(courses, { expanded, onToggle }) : h("p", { class: "empty" }, emptyText(day, window)));
+    courses.length ? Cards(courses, onOpen) : h("p", { class: "empty" }, emptyText(day, window)));
+}
+
+// The week is a single CSS grid: one column per day, one row per quarter hour. Every
+// day shares the same time scale, so a late start, an early finish and the lunch
+// break are visible, and a row that grows (a card taller than its slots) grows for every day.
+const SLOT_MINUTES = 15;
+const GRID_START = 8 * f.MINUTES_PER_HOUR;   // the grid always covers 08:00 to 18:00,
+const GRID_END = 18 * f.MINUTES_PER_HOUR;    // and widens when a course goes beyond
+const LUNCH_START = 12 * f.MINUTES_PER_HOUR;
+const LUNCH_END = 13.5 * f.MINUTES_PER_HOUR;
+const SHORT_COURSE_MINUTES = 60;             // too short for the full card: no top line
+const FIRST_SLOT_ROW = 2;                    // row 1 holds the day titles
+const FIRST_DAY_COLUMN = 2;                  // column 1 holds the hour labels
+const EMPTY_DAY_ROWS = 8;
+const WEEK_DAYS = 7;
+const SATURDAY = 5;
+
+function gridBounds(courses) {
+  const hour = f.MINUTES_PER_HOUR;
+  return {
+    start: Math.min(GRID_START, ...courses.map((course) => Math.floor(f.minutesOfDay(course.start) / hour) * hour)),
+    end: Math.max(GRID_END, ...courses.map((course) => Math.ceil(f.minutesOfDay(course.end) / hour) * hour)),
+  };
+}
+
+// Courses that overlap share one grid area, stacked: placed separately, they would cover
+// each other. No overlap has been seen in ADE so far.
+function overlapGroups(courses) {
+  const groups = [];
+  for (const course of courses) {
+    const last = groups.at(-1);
+    if (last && new Date(course.start) < new Date(last.end)) {
+      last.courses.push(course);
+      if (new Date(course.end) > new Date(last.end)) last.end = course.end;
+    } else {
+      groups.push({ courses: [course], start: course.start, end: course.end });
+    }
+  }
+  return groups;
+}
+
+function WeekDayTitle(day, column) {
+  return h("div", { class: classes("week-day", day === f.today() && "today"), "data-day": day, style: { "grid-column": column } },
+    h("h3", {}, h("a", { href: `#/jour/${day}` },
+      h("span", { class: "day-long" }, f.weekdayTitle(day)),
+      h("span", { class: "day-short" }, f.shortDay(`${day}T12:00:00Z`)))));
+}
+
+function HourScale(bounds, rowAt) {
+  const hours = [];
+  for (let minutes = bounds.start; minutes <= bounds.end; minutes += f.MINUTES_PER_HOUR) hours.push(minutes);
+  return [
+    h("div", { class: "week-gutter", style: { "grid-row": `1 / ${rowAt(bounds.end)}` } }),
+    h("div", { class: "week-lunch", style: { "grid-row": `${rowAt(LUNCH_START)} / ${rowAt(LUNCH_END)}` } }),
+    hours.map((minutes) => [
+      h("div", { class: "week-line", style: { "grid-row": rowAt(minutes) } }),
+      h("div", { class: "week-hour", style: { "grid-row": rowAt(minutes) } }, `${minutes / f.MINUTES_PER_HOUR}h`),
+    ]),
+  ];
+}
+
+function WeekDayCourses({ day, column, courses, window, onOpen, rowAt }) {
+  if (!courses.length) {
+    return h("p", { class: "empty", style: { "grid-column": column, "grid-row": `${FIRST_SLOT_ROW} / span ${EMPTY_DAY_ROWS}` } },
+      emptyText(day, window));
+  }
+  return overlapGroups(courses).map((group) => {
+    const start = f.minutesOfDay(group.start);
+    const end = f.minutesOfDay(group.end);
+    return h("div", {
+      class: classes("week-slot", end - start <= SHORT_COURSE_MINUTES && "short"),
+      style: { "grid-column": column, "grid-row": `${rowAt(start, Math.floor)} / ${rowAt(end, Math.ceil)}` },
+    }, Cards(group.courses, onOpen));
+  });
 }
 
 // Sur mobile, `mode` vaut « two » (deux jours à l'écran, défilement horizontal) ou « all »
 // (tous les jours dans l'écran, cartes compactes). Le bouton qui bascule est dans l'en-tête.
-export function WeekView({ monday, courses, window, expanded, onToggle, onPrev, onNext, mode, onPick }) {
-  const days = [0, 1, 2, 3, 4, 5, 6].map((n) => f.addDays(monday, n));
+export function WeekView({ monday, courses, window, onOpen, onPrev, onNext, mode }) {
+  const days = Array.from({ length: WEEK_DAYS }, (_, n) => f.addDays(monday, n)).filter((day) =>
+    f.weekday(day) < SATURDAY || courses.some((course) => f.dayOfCourse(course) === day));  // empty weekend: hidden
+  const bounds = gridBounds(courses);
+  const rowAt = (minutes, round = Math.round) => FIRST_SLOT_ROW + round((minutes - bounds.start) / SLOT_MINUTES);
   const isThisWeek = monday === f.mondayOf(f.today());
   return h("section", { class: classes("week", mode === "all" && "all") },
     Pager({ title: `Semaine du ${f.dayTitle(monday).replace(/^\S+ /, "")}`, subtitle: isThisWeek ? "Cette semaine" : null,
       onPrev, onNext, todayHref: "#/semaine" }),
-    h("div", { class: "week-days" }, days.map((day) => {
-      const ofDay = courses.filter((course) => f.dayOfCourse(course) === day);
-      if (f.weekday(day) >= 5 && ofDay.length === 0) return null;  // week-end vide : masqué
-      // Vue compacte : toucher un cours rouvre ce jour en « 2 jours », cours déplié.
-      // Les cartes n'y sont jamais dépliées : trop étroit pour les détails.
-      const cards = mode === "all"
-        ? { expanded: new Set(), onToggle: (uid) => onPick(day, uid) }
-        : { expanded, onToggle };
-      return h("div", { class: classes("week-day", day === f.today() && "today"), "data-day": day },
-        h("h3", {}, h("a", { href: `#/jour/${day}` },
-          h("span", { class: "day-long" }, f.dayTitle(day)),
-          h("span", { class: "day-short" }, f.shortDay(`${day}T12:00:00Z`)))),
-        ofDay.length ? Cards(ofDay, cards) : h("p", { class: "empty" }, emptyText(day, window)));
-    })));
+    h("div", { class: "week-days", style: { "--days": days.length, "--slots": (bounds.end - bounds.start) / SLOT_MINUTES } },
+      // Day titles first: positionWeek (app.js) measures scrolling from the first one.
+      days.map((day, index) => WeekDayTitle(day, FIRST_DAY_COLUMN + index)),
+      HourScale(bounds, rowAt),
+      days.map((day, index) => WeekDayCourses({
+        day, column: FIRST_DAY_COLUMN + index, window, rowAt, onOpen,
+        courses: courses.filter((course) => f.dayOfCourse(course) === day),
+      }))));
 }
 
 function ChangeDetail(item) {

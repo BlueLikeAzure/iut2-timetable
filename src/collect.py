@@ -25,11 +25,13 @@ from diff import compare, paris_day, to_entry
 from fetch import build_url, configured_groups, fetch_ics, load_config, window
 from parser import PARIS, parse_ics
 from storage import (CHANGES_FILE, LAST_RUN_FILE, SNAPSHOTS_DIR, Snapshot, append_change, group_dir,
-                     load_latest_snapshot, resolve_data_dir, save_snapshot, write_json_atomic)
+                     load_latest_snapshot, prune_snapshots, resolve_data_dir, save_snapshot,
+                     write_json_atomic)
 
 OK, FAILED, SUSPICIOUS = 0, 1, 2
 STATUS_NAMES = {OK: "ok", FAILED: "error", SUSPICIOUS: "suspicious"}
 DEFAULT_PAUSE = 3  # secondes entre deux requêtes à ADE ([fetch] pause)
+DEFAULT_KEEP_DAYS = 30  # [storage] keep_days: how long older snapshots are kept
 
 # Aucun nom d'enseignant ne doit apparaître dans les logs :
 # on n'y écrit que des nombres, des dates et des noms de fichiers.
@@ -46,15 +48,17 @@ def count_between(courses, first, last):
     return sum(first <= paris_day(c) <= last for c in courses)
 
 
-def suspicious_reason(courses, start, end, previous, min_ratio):
-    """Explication si l'export semble anormal, sinon None."""
+def suspicious_reason(courses, first_day, end, previous, min_ratio):
+    """Explication si l'export semble anormal, sinon None.
+
+    Only days from first_day (today) on are compared, within the period both windows
+    cover: ADE may clean up past courses without the export being wrong.
+    """
     if not courses:
         return "aucun cours dans la réponse"
     if previous is None:
         return None
-    # On compare sur la période commune aux deux fenêtres, pas le total :
-    # la fenêtre glisse, et les cours de la semaine passée en sortent normalement.
-    first = max(start, previous.window_start)
+    first = max(first_day, previous.window_start)
     last = min(end, previous.window_end)
     before = count_between(previous.courses, first, last)
     after = count_between(courses, first, last)
@@ -90,7 +94,8 @@ def collect(config, group, data_dir, *, fetch=fetch_ics, force=False, now=None):
     """Une collecte pour un groupe ; data_dir est le dossier de ce groupe."""
     now = now or datetime.now(timezone.utc)
     snapshots_dir = data_dir / SNAPSHOTS_DIR
-    start, end = window(config["fetch"]["days_ahead"], today=now.astimezone(PARIS).date())
+    today = now.astimezone(PARIS).date()
+    start, end = window(config["fetch"]["days_ahead"], today=today)
 
     try:
         data = fetch(build_url(config, config["groups"][group], start, end), config["fetch"]["timeout"])
@@ -104,7 +109,7 @@ def collect(config, group, data_dir, *, fetch=fetch_ics, force=False, now=None):
         return finish(data_dir, now, FAILED, f"parsing impossible ({type(e).__name__})")
 
     previous = load_latest_snapshot(snapshots_dir)
-    reason = suspicious_reason(courses, start, end, previous, config["guard"]["min_ratio"])
+    reason = suspicious_reason(courses, today, end, previous, config["guard"]["min_ratio"])
     if reason and not force:
         return finish(data_dir, now, SUSPICIOUS, f"export suspect, non enregistré : {reason}", len(courses))
 
@@ -122,6 +127,9 @@ def collect(config, group, data_dir, *, fetch=fetch_ics, force=False, now=None):
             return finish(data_dir, now, FAILED, f"{message}, mais comparaison impossible ({type(e).__name__})",
                           len(courses))
         message += f" ; changements : {diff.summary()}"
+    keep_days = config.get("storage", {}).get("keep_days", DEFAULT_KEEP_DAYS)
+    if pruned := prune_snapshots(snapshots_dir, keep_days, now):
+        message += f" ; {pruned} ancien(s) snapshot(s) supprimé(s)"
     return finish(data_dir, now, OK, message, len(courses))
 
 

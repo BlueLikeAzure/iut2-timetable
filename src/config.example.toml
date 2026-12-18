@@ -15,16 +15,17 @@ INFO1D2 = 12345
 # INFO1D1 = 12346
 
 [fetch]
-days_ahead = 120    # the window runs from Monday of the current week to today + N days
+days_ahead = 120    # the window runs from August 1st (start of the academic year) to today + N days
 timeout = 15        # seconds
 pause = 3           # seconds between two groups, to go easy on ADE
 
 [storage]
 data_dir = "data"   # relative to the project root: access codes, logs, one folder per group
+keep_days = 30      # older snapshots are deleted (the latest one holds the whole academic year)
 
 [guard]
-# An export holding fewer than min_ratio times the courses of the previous snapshot
-# (over the period both cover) is considered suspicious and is not saved.
+# An export holding fewer than min_ratio times the upcoming courses of the previous
+# snapshot (from today, over the period both cover) is considered suspicious and is not saved.
 min_ratio = 0.5
 
 [diff]

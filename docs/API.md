@@ -297,7 +297,7 @@ succeeded. Never returns `503`: this is the route that says there is no data.
   "now": "2026-11-19T07:30:12+00:00",
   "last_success_at": "2026-11-18T16:44:03+00:00",
   "courses": 110,
-  "window": {"start": "2026-11-16", "end": "2027-03-18"},
+  "window": {"start": "2026-08-01", "end": "2027-03-18"},
   "last_run": {
     "ran_at": "2026-11-18T16:44:02+00:00",
     "status": "ok",
@@ -314,7 +314,7 @@ succeeded. Never returns `503`: this is the route that says there is no data.
 | `now` | date-time | Server time. |
 | `last_success_at` | date-time \| null | Date of the last saved snapshot. `null`: no successful collection. |
 | `courses` | int | Number of courses in that snapshot (0 without a snapshot). |
-| `window` | `{start, end}` \| null | Date range requested from ADE during that collection. |
+| `window` | `{start, end}` \| null | Date range requested from ADE during that collection: from August 1st (start of the academic year) to `days_ahead` days after the collection. |
 | `last_run` | object \| null | Last collection **attempt**, successful or not. `null` if none. |
 | `last_run.ran_at` | date-time | When. |
 | `last_run.status` | `"ok"` \| `"error"` \| `"suspicious"` | `error`: network failure, invalid response. `suspicious`: export rejected by the sanity check (empty, or far fewer courses than last time), the previous snapshot is kept. |
@@ -370,7 +370,7 @@ full week, Monday to Sunday, and filters it itself for the Day view).
   "from": "2026-11-16",
   "to": "2026-11-22",
   "fetched_at": "2026-11-18T16:44:03+00:00",
-  "window": {"start": "2026-11-16", "end": "2027-03-18"},
+  "window": {"start": "2026-08-01", "end": "2027-03-18"},
   "courses": [ { "...": "a course object" } ]
 }
 ```
@@ -381,6 +381,9 @@ full week, Monday to Sunday, and filters it itself for the Day view).
 | `fetched_at` | date-time | Date of the snapshot used. |
 | `window` | `{start, end}` | Date range requested from ADE during the collection. |
 | `courses` | `course[]` | Sorted by `start`. |
+
+Past weeks of the academic year are served like upcoming ones: the latest snapshot
+covers the whole year, with each past course as ADE has it now.
 
 **`window` tells how to read an empty list**: a day outside `window` with no courses
 means "not collected" ("En dehors de la période récupérée."), not "no courses". ADE does

@@ -1,0 +1,29 @@
+# Test instance: the same web app on 127.0.0.1:8091, for trying a branch before it
+# reaches production. Its own account (edt-test), folder (/srv/edt-test), access codes
+# and data: it can neither read nor write the production data.
+# Deploy a branch:  ssh <server> /srv/edt/deploy/update-test.sh <branch>
+# Logs:             journalctl -u timetable-web-test.service -f
+# Setup: see DEPLOY.md, "Test instance".
+
+[Unit]
+Description=Emploi du temps : site web de test
+After=network.target
+
+[Service]
+Type=simple
+User=edt-test
+Group=edt-test
+WorkingDirectory=/srv/edt-test
+ExecStart=/srv/edt-test/.venv/bin/uvicorn --app-dir src --factory web:create_app --host 127.0.0.1 --port 8091 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Environment=TZ=Europe/Paris
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target

@@ -10,7 +10,15 @@ const dayKeyFormat = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "num
 const longDayFormat = new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" });
 const shortDayFormat = new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit" });
 
+const weekdayFormat = new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, weekday: "long", day: "numeric" });
+
 export const time = (iso) => timeFormat.format(new Date(iso));            // « 08:00 »
+export const MINUTES_PER_HOUR = 60;
+// Minutes since midnight in Paris: 08:30 is 510.
+export function minutesOfDay(date) {
+  const [hours, minutes] = time(date).split(":").map(Number);
+  return hours * MINUTES_PER_HOUR + minutes;
+}
 export const dayKeyOf = (date) => dayKeyFormat.format(date);              // « 2026-11-19 »
 export const dayOfCourse = (course) => dayKeyOf(new Date(course.start));
 export const today = () => dayKeyOf(new Date());
@@ -30,6 +38,7 @@ export function addDays(key, n) {
 export const weekday = (key) => (noonUtc(key).getUTCDay() + 6) % 7;      // 0 = lundi, 6 = dimanche
 export const mondayOf = (key) => addDays(key, -weekday(key));
 export const dayTitle = (key) => longDayFormat.format(noonUtc(key));     // « jeudi 19 novembre »
+export const weekdayTitle = (key) => weekdayFormat.format(noonUtc(key)); // « jeudi 19 »
 
 // Coupe à un espace pour ne pas couper un mot : « Tutorat Info - Maths » -> « Tutorat… »
 export function truncate(text, max = 10) {

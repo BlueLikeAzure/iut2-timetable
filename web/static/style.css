@@ -13,8 +13,8 @@
   --exam-bg: #fdecea;
   --warn: #9a4a00;
   --warn-bg: #fff1dc;
-  /* Teinte de matière : fond clair très léger, bord plus soutenu */
-  --card-light: 95%;
+  /* Teinte de matière : fond coloré mais clair, bord plus soutenu */
+  --card-light: 86%;
   --edge-light: 46%;
   --sat-factor: 1;
   --tabs-height: 56px;
@@ -34,9 +34,9 @@
     --exam-bg: #3a1714;
     --warn: #f5b04a;
     --warn-bg: #33250f;
-    --card-light: 16%;
+    --card-light: 26%;
     --edge-light: 62%;
-    --sat-factor: 0.5;
+    --sat-factor: 0.65;
   }
 }
 
@@ -190,7 +190,6 @@ button { font: inherit; }
   padding: 10px 14px 12px;
   border-radius: 16px;
   background: var(--tint, var(--surface));
-  border-left: 6px solid var(--edge, var(--line));
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -231,15 +230,42 @@ button { font: inherit; }
 .card.optional, .next.optional {
   background: transparent;
   border: 2px dashed var(--edge, var(--line));
-  border-left-width: 6px; border-left-style: solid;
   opacity: 0.8;
 }
 
-.details {
-  margin-top: 10px; padding-top: 10px;
-  border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
-  cursor: auto;
+/* --- Détails d'un cours, au premier plan ------------------------------------ */
+
+.course-dialog {
+  width: min(92vw, 420px); max-height: 85dvh; overflow: auto;
+  margin: auto; padding: 0; border: none; border-radius: 20px;
+  background: var(--surface); color: var(--text);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.35);
 }
+.course-dialog:focus { outline: none; }
+.course-dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+body:has(.course-dialog[open]) { overflow: hidden; }
+.dialog-head {
+  position: relative;
+  padding: 16px 58px 14px 18px;  /* right: room for the close button */
+  background: var(--tint, var(--surface));
+  border-top: 6px solid var(--edge, var(--line));
+}
+.course-dialog.exam .dialog-head { background: var(--exam-bg); border-top-color: var(--exam); }
+.dialog-head .card-top { font-size: 0.9rem; }
+.dialog-head .card-name { text-align: left; font-size: 1.2rem; margin-top: 4px; }
+.dialog-head .card-room { text-align: left; font-size: 2.6rem; }
+.dialog-head .badges { justify-content: flex-start; }
+.dialog-close {
+  position: absolute; top: 10px; right: 10px;
+  width: 36px; height: 36px; border-radius: 50%; border: none;
+  background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text);
+  font-size: 1.3rem; line-height: 1; cursor: pointer;
+}
+.details { padding: 14px 18px 18px; }
 .details dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 0.9rem; }
 .details dt { color: var(--muted); }
 .details dd { margin: 0; overflow-wrap: anywhere; }
@@ -262,9 +288,38 @@ button { font: inherit; }
 .pager-title h2::first-letter, .week-day h3::first-letter { text-transform: uppercase; }
 .pager-title p, .pager-title a { font-size: 0.8rem; color: var(--muted); }
 
-.week-days { display: flex; flex-direction: column; gap: 18px; }
-.week-day h3 { font-size: 0.95rem; margin-bottom: 8px; }
+/* One grid for the whole week: a column per day (after the hour labels), a row per
+   quarter hour. Row and column positions are set by components.js (WeekView). */
+.week-days {
+  --gutter: 2.5rem;
+  --slot: 12px;
+  display: grid;
+  grid-template-columns: var(--gutter) repeat(var(--days), minmax(0, 1fr));
+  grid-template-rows: auto repeat(var(--slots), minmax(var(--slot), auto));
+  column-gap: 12px;
+}
+.week-day { grid-row: 1; min-width: 0; }
+.week-day h3 {
+  font-size: 0.95rem; margin-bottom: 8px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .week-day h3 a { color: inherit; text-decoration: none; }
+.week-gutter { grid-column: 1; background: var(--bg); }
+.week-hour {
+  grid-column: 1; align-self: start; transform: translateY(-50%);
+  padding-right: 6px; text-align: right;
+  font-size: 0.7rem; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.week-line { grid-column: 2 / -1; border-top: 1px solid var(--line); }
+.week-lunch {
+  grid-column: 2 / -1; border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.week-slot { z-index: 1; min-width: 0; display: flex; flex-direction: column; padding: 2px 0; }
+.week-slot .cards { flex: 1; gap: 4px; }
+.week-slot .card { flex: 1; }
+.week-slot.short .headline { display: none; }
+.week .empty { align-self: start; }
 .week-day.today h3 a { color: var(--accent); }
 .week .card-room { font-size: 1.9rem; }
 .day-short { display: none; }
@@ -342,37 +397,33 @@ button { font: inherit; }
 /* --- Mobile : la semaine à l'horizontale ------------------------------------ */
 
 @media (max-width: 959px) {
-  /* Les jours côte à côte, en colonnes étroites */
-  .week-days { flex-direction: row; align-items: flex-start; }
-  .week-day { min-width: 0; }
+  .week-days { --gutter: 2rem; --slot: 14px; column-gap: 8px; }
   .week-day h3 { text-align: center; }
-  .week .card { padding: 8px 8px 10px; border-left-width: 4px; }
+  .week .card { padding: 8px 8px 10px; }
   .week .card-top { flex-direction: column; align-items: center; gap: 0; }
   .week .card-room { font-size: 1.6rem; }
-  /* Détails d'une carte dépliée : libellé au-dessus de la valeur, la colonne est étroite */
-  .week .details dl { grid-template-columns: 1fr; gap: 0; }
-  .week .details dd { margin-bottom: 6px; }
 
-  /* « 2 jours » : deux colonnes à l'écran, on fait défiler les autres. La liste
-     déborde jusqu'aux bords de l'écran, et chaque balayage s'arrête sur un jour. */
+  /* 2-day mode: two day columns on screen, the others scroll horizontally, each swipe
+     stopping on a day. The grid bleeds to the screen edges and the hour labels stay put. */
   .week:not(.all) .week-days {
-    gap: 10px;
+    grid-template-columns: var(--gutter) repeat(var(--days), calc((100% - var(--gutter) - 2 * 8px) / 2));
     overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
-    margin: 0 -16px; padding: 0 16px 4px; scroll-padding-inline: 16px;
+    margin: 0 -16px; padding: 0 16px 4px 0; scroll-padding-left: calc(var(--gutter) + 8px);
     scrollbar-width: none;
   }
   .week:not(.all) .week-days::-webkit-scrollbar { display: none; }
-  .week:not(.all) .week-day { flex: 0 0 calc((100% - 10px) / 2); scroll-snap-align: start; }
+  .week:not(.all) .week-day { scroll-snap-align: start; }
+  .week:not(.all) .week-gutter, .week:not(.all) .week-hour { position: sticky; left: 0; z-index: 2; }
 
   /* « Semaine » : tous les jours dans l'écran, très dézoomé */
   .view:has(.week.all) { padding-left: 6px; padding-right: 6px; }
-  .week.all .week-days { gap: 4px; }
-  .week.all .week-day { flex: 1; }
+  .week.all .week-days { --gutter: 1.4rem; --slot: 6px; column-gap: 3px; }
+  .week.all .week-hour { font-size: 0.55rem; padding-right: 3px; }
   .week.all .week-day h3 { font-size: 0.7rem; margin-bottom: 4px; }
   .week.all .day-long { display: none; }
   .week.all .day-short { display: inline; }
-  .week.all .cards { gap: 4px; }
-  .week.all .card { padding: 4px 3px 5px; border-radius: 8px; border-left-width: 3px; }
+  .week.all .cards { gap: 2px; }
+  .week.all .card { padding: 4px 3px 5px; border-radius: 8px; }
   .week.all .card.exam { box-shadow: 0 0 0 2px var(--exam); }
   .week.all .headline, .week.all .badges, .week.all .time .end { display: none; }
   .week.all .card-top { font-size: 0.65rem; }
@@ -390,6 +441,4 @@ button { font: inherit; }
 
 @media (min-width: 960px) {
   .view:has(.week) { max-width: 1200px; }
-  .week-days { flex-direction: row; align-items: flex-start; gap: 12px; }
-  .week-day { flex: 1; min-width: 0; }
 }

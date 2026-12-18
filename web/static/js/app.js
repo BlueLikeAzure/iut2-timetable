@@ -4,7 +4,7 @@
 
 import * as api from "./api.js";
 import * as f from "./format.js";
-import { ChangesView, DayView, ErrorView, GroupPicker, Loading, NextScreen, SettingsView, StatusBar, WeekView } from "./components.js";
+import { ChangesView, CourseDialog, DayView, ErrorView, GroupPicker, Loading, NextScreen, SettingsView, StatusBar, WeekView } from "./components.js";
 
 const state = {
   group: loadGroup(),    // groupe choisi sur cet appareil (« INFO1D2 »), null au premier lancement
@@ -14,18 +14,15 @@ const state = {
   nextLoadedAt: 0,
   weeks: new Map(),      // lundi « AAAA-MM-JJ » -> réponse de /api/courses pour la semaine
   changes: null,         // réponse de /api/changes
-  expanded: new Set(),   // uid des cartes dépliées
   refreshedAt: 0,
   weekMode: loadWeekMode(),  // vue Semaine sur mobile : "two" (2 jours) ou "all" (compacte)
   weekScroll: new Map(),     // lundi -> position du défilement horizontal en « 2 jours »
-  weekFocus: null,           // jour à afficher en premier au prochain rendu de la semaine
 };
 
 const $status = document.getElementById("status");
 const $view = document.getElementById("view");
 const REFRESH_EVERY = 10 * 60 * 1000;
 const $weekToggle = document.getElementById("week-toggle");
-const WIDE = window.matchMedia("(min-width: 960px)");  // grand écran : la semaine tient en colonnes
 
 // Le choix « 2 jours » / « Semaine » est retenu par l'appareil. Le stockage peut être
 // indisponible (navigation privée) : on retombe alors sur « 2 jours ».
@@ -40,7 +37,6 @@ function chooseGroup(name) {
   // Les données en mémoire sont celles de l'ancien groupe.
   Object.assign(state, { status: null, next: null, changes: null });
   state.weeks.clear();
-  state.expanded.clear();
   state.weekScroll.clear();
   if (location.hash !== "#/") location.hash = "#/";
   refresh();
@@ -63,17 +59,15 @@ function setWeekMode(mode) {
 }
 
 // En « 2 jours », la semaine défile horizontalement : on garde la position entre deux
-// rendus (une carte dépliée reconstruit la vue), et on ouvre sur aujourd'hui.
+// rendus (le rafraîchissement reconstruit la vue), et on ouvre sur aujourd'hui.
 function positionWeek(monday) {
   const scroller = $view.querySelector(".week-days");
   if (!scroller || state.weekMode !== "two") return;
-  const focus = state.weekFocus;
-  state.weekFocus = null;
-  const target = scroller.querySelector(`[data-day="${focus ?? f.today()}"]`);
-  if (focus || !state.weekScroll.has(monday)) {
-    scroller.scrollLeft = target ? target.offsetLeft - scroller.firstElementChild.offsetLeft : 0;
-  } else {
+  if (state.weekScroll.has(monday)) {
     scroller.scrollLeft = state.weekScroll.get(monday);
+  } else {
+    const target = scroller.querySelector(`[data-day="${f.today()}"]`);
+    scroller.scrollLeft = target ? target.offsetLeft - scroller.firstElementChild.offsetLeft : 0;
   }
   scroller.addEventListener("scroll", () => state.weekScroll.set(monday, scroller.scrollLeft), { passive: true });
 }
@@ -110,14 +104,14 @@ async function stepDay(day, direction) {
   return target;
 }
 
-function toggle(uid) {
-  if (state.expanded.has(uid)) state.expanded.delete(uid);
-  else state.expanded.add(uid);
-  render();
+// Outside #view: the view is rebuilt every minute, the dialog stays open.
+function openCourse(course) {
+  const dialog = CourseDialog(course);
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 async function buildView(route) {
-  const cards = { expanded: state.expanded, onToggle: toggle };
   switch (route.view) {
     case "now":
       if (!state.next || Date.now() - state.nextLoadedAt > 60_000) {
@@ -127,22 +121,16 @@ async function buildView(route) {
       return NextScreen(state.next);
     case "day":
       return DayView({
-        day: route.day, ...(await dayData(route.day)), ...cards,
+        day: route.day, ...(await dayData(route.day)), onOpen: openCourse,
         onPrev: async () => { location.hash = `#/jour/${await stepDay(route.day, -1)}`; },
         onNext: async () => { location.hash = `#/jour/${await stepDay(route.day, 1)}`; },
       });
     case "week":
       return WeekView({
-        monday: route.monday, ...(await weekData(route.monday)), ...cards,
+        monday: route.monday, ...(await weekData(route.monday)), onOpen: openCourse,
         onPrev: () => { location.hash = `#/semaine/${f.addDays(route.monday, -7)}`; },
         onNext: () => { location.hash = `#/semaine/${f.addDays(route.monday, 7)}`; },
         mode: state.weekMode,
-        onPick: (day, uid) => {
-          if (WIDE.matches) return toggle(uid);  // grand écran : pas de vue compacte
-          state.expanded.add(uid);
-          state.weekFocus = day;
-          setWeekMode("two");
-        },
       });
     case "changes":
       state.changes ??= await api.getChanges();

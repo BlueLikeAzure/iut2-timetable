@@ -211,14 +211,24 @@ With no upcoming course: "Aucun cours à venir dans l'emploi du temps publié."
 
 **Week**:
 - Monday to Sunday; a Saturday or Sunday without courses is not shown;
-- each day title links to the Day view;
-- the current day title uses the accent colour.
+- each day title ("Vendredi 18", the month is in the page title) links to the Day view;
+- the current day title uses the accent colour;
+- **a time grid shared by every day**: a single CSS grid with one column per day and one
+  row per quarter hour, hour labels on the left and a line every hour. Each course is
+  placed by its start and end time, so a late start, an early finish or a gap is visible
+  at a glance. The grid always covers 08:00 to 18:00, and widens to whole hours when a
+  course starts earlier or ends later;
+- the lunch break (12:00 to 13:30) is a shaded band across every day;
+- rows have a minimum height, and grow when a card needs more room (an expanded card, a
+  long room name). A row grows for every day at once, so days stay aligned;
+- courses of an hour or less hide their top line, to save room;
+- overlapping courses (none seen in ADE so far) share one grid area, stacked.
 
 **Week on mobile** (under 960 px wide) has two modes, toggled by the icon at the top
 right of the header (`#week-toggle`, only visible on this screen):
 - **2 days** (default): days side by side, two on screen, scrolling horizontally with
-  each swipe stopping on a day. The view opens on today, and keeps its position when a
-  card expands (`positionWeek` in `app.js`).
+  each swipe stopping on a day, while the hour labels stay in place. The view opens on
+  today, and keeps its position when a card expands (`positionWeek` in `app.js`).
 - **Week**: every day on screen, with compact cards (start time, name, room; short day
   title such as "lun. 16/11"). Cards never expand there: tapping a course switches back
   to 2-day mode on that day, with the course expanded.
@@ -289,6 +299,9 @@ A single file, `style.css`, reusable as is in React (`className` instead of `cla
   `--tint` (card background) and `--edge` (border) from it. One subject, one hue;
   lightness and saturation depend on the theme. `subj-sae` and `subj-none` lower the
   saturation.
+- **Week grid**: `--days` and `--slots` (set by `WeekView`) give the number of columns
+  and rows; `--gutter` and `--slot` (in CSS) the width of the hour labels and the minimum
+  height of a quarter hour, smaller in the compact mobile view.
 - **Classes used by the components**:
 
 | Component | Classes |
@@ -296,7 +309,7 @@ A single file, `style.css`, reusable as is in React (`className` instead of `cla
 | Card | `card` (+ `exam`, `optional`, `subj-*`), `card-top`, `headline`, `time`, `card-name`, `card-room` (+ `pending`), `more`, `building`, `details`, `issue-note` |
 | Badges | `badges`, `badge` + `exam` / `optional` / `issue` / `recent` |
 | Next course | `next` (+ `exam`, `optional`, `subj-*`), `next-when`, `exam-banner`, `next-room`, `next-all-rooms`, `next-time`, `next-name`, `next-type`, `following` |
-| Day, Week | `pager`, `pager-title`, `cards`, `day`, `week` (+ `all`), `week-mode`, `week-days`, `week-day` (+ `today`), `day-long`, `day-short`, `empty` |
+| Day, Week | `pager`, `pager-title`, `cards`, `day`, `week` (+ `all`), `week-days` (the grid), `week-day` (+ `today`, day title), `day-long`, `day-short`, `week-slot` (+ `short`), `week-gutter`, `week-hour`, `week-line`, `week-lunch`, `empty` |
 | Settings | `settings`, `settings-row`, `count`, `settings-link` (gear icon), `back` |
 | Group picker | `group-picker`, `group-grid`, `group-choice` (+ `active`), `group-note` |
 | Changes | `changes`, `change` (+ `mass`, `minor`, `removed`, `subj-*`), `change-what`, `change-course`, `change-detail`, `change-detected`, `logout` |
@@ -312,8 +325,10 @@ version of the web app has to live with them:
   - No script from a CDN (React from `unpkg.com` would be blocked): a bundle served by
     the site is required.
   - No inline `<script>` in the HTML, no `onclick="..."` attribute.
-  - No `<style>` element or `style="..."` attribute in the HTML. React's
-    `style={{...}}` prop works (it sets styles through JavaScript), but CSS-in-JS
+  - No `<style>` element or `style="..."` attribute in the HTML. Styles set through
+    JavaScript work: `h()` takes a `style` object (grid positions of the week view) and
+    applies it with `element.style.setProperty`, and React's `style={{...}}` prop does
+    the same. CSS-in-JS
     libraries that inject `<style>` tags (styled-components, emotion) are blocked.
     Imported `.css` files (bundled into one file by Vite) work.
   - `fetch` only to the same site: the interface and the API must be served by the same
